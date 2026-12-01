@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "npc.tools.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ChatScreenMixin",
+    "MinecraftClientMixin",
+    "ClientCommandTreeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

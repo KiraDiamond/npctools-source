@@ -1,0 +1,14 @@
+{
+  "id": "record_stall_demo",
+  "name": "Record Stall Host",
+  "color": "#FFB6C1",
+  "world": "world",
+  "x": -732,
+  "y": 105.5,
+  "z": 194,
+  "pose": "sitting",
+  "look": "each",
+  "dialogue": "random",
+  "lines": ["line 1", "line 2", "line 3"],
+  "disc": "example_disc"
+}

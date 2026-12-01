@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "npc_tools",
+  "version": "1.1.2",
+  "name": "NPC Tools",
+  "description": "Import, move, and edit Typewriter NPCs from Minecraft.",
+  "environment": "client",
+  "mixins": [
+    "npc-tools.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}
