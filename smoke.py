@@ -55,7 +55,7 @@ class TypewriterFixture(StreamRequestHandler):
         assert self.packet() == "3"
         self.send_packet('42["stagingState","published"]')
         self.send_packet('40{"sid":"test"}')
-        count = 1 if self.server.production else 9
+        count = 1 if self.server.production else 12
         for _ in range(count):
             command = self.packet()
             match = re.fullmatch(r"42(\d+)(\[.*\])", command)
@@ -64,8 +64,18 @@ class TypewriterFixture(StreamRequestHandler):
             event, data = json.loads(args)
             operations.append(event)
             if event == "fetch":
-                assert data == "pages"
-                reply = pages
+                assert data in ("pages", "extensions")
+                reply = pages if data == "pages" else [{"entries": [{"id": "base_road_network"}]}]
+            elif event == "contentModeRequest":
+                args = json.loads(data)
+                settings = args["data"]
+                if settings["fieldPath"] == "nodes":
+                    assert args["contentMode"] == "com.typewritermc.roadnetwork.SelectRoadNodeCollectionContentMode"
+                    assert settings == {"pageId": "npc", "entryId": "patrol", "fieldPath": "nodes"}
+                else:
+                    assert args["contentMode"] == "com.typewritermc.roadnetwork.content.RoadNetworkContentMode"
+                    assert settings == {"pageId": "roads", "entryId": "plaza", "fieldPath": "artifactId"}
+                reply = {"success": True, "message": "opened"}
             elif event == "createPage":
                 page = json.loads(data)
                 assert page["id"] and page["entries"]
@@ -106,7 +116,7 @@ for empty_ack in (False, True):
         subprocess.run(["java", "-cp", os.pathsep.join((str(classes), cp)), "npc.tools.Smoke",
                         str(project / "tools/sample-npc.json"), str(server.server_address[1])], check=True, timeout=35)
         thread.join(5)
-    expected = ["fetch", "createPage", "createPage", "createPage", "fetch", "createEntry",
+    expected = ["fetch", "fetch", "contentModeRequest", "contentModeRequest", "createPage", "createPage", "createPage", "fetch", "createEntry",
                 "updateCompleteEntry", "fetch", "publish"]
     assert operations == expected + (["fetch"] if empty_ack else []), operations
 print("Verified one publish request per attempt with both a normal and an empty publish acknowledgement.")

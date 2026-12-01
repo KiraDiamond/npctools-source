@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import net.minecraft.class_2561;
 import net.minecraft.class_310;
 import net.minecraft.class_408;
@@ -53,7 +52,7 @@ public final class NpcClient {
                 }
                 case "/npctools stage" -> {
                     if (preview == null) throw new IllegalArgumentException("Use /npctools preview first.");
-                    stage(client, editor, preview);
+                    stage(client, editor, preview, ignored -> {});
                 }
                 case "/npctools publish" -> publish(client, editor, null);
                 case "/npctools clear" -> {
@@ -87,16 +86,26 @@ public final class NpcClient {
         return session(client) != null && editor != null;
     }
 
+    @FunctionalInterface
+    interface ToolEdit<T> { NpcEdits.Plan<T> prepare(NpcEdits.Book book) throws Exception; }
+
     static <T> void runTool(class_310 client, String action, String name,
-                            Function<NpcEdits.Book, NpcEdits.Plan<T>> prepare, Consumer<T> done) {
+                            ToolEdit<T> prepare, Consumer<T> done) {
+        runTool(client, action, name, prepare, done, () -> {});
+    }
+
+    static <T> void runTool(class_310 client, String action, String name,
+                            ToolEdit<T> prepare, Consumer<T> done, Runnable finished) {
         class_634 connection = session(client);
         TypewriterLink.Address target = editor;
         if (connection == null || target == null) {
             show(client, "Connect to Typewriter with F8 first.");
+            finished.run();
             return;
         }
         if (busy) {
             show(client, "A Typewriter request is already running.");
+            finished.run();
             return;
         }
         busy = true;
@@ -111,9 +120,16 @@ public final class NpcClient {
             try (var link = TypewriterLink.open(target)) {
                 var pages = link.pages();
                 boolean owned = TypewriterPublisher.owned(link.stagingState(), clean(pages), prior == null ? null : prior.expected());
-                plan = prepare.apply(new NpcEdits.Book(pages));
-                if (!plan.changes().isEmpty()) {
+                plan = prepare.prepare(new NpcEdits.Book(pages));
+                if (!plan.changes().isEmpty() || !plan.pages().isEmpty()) {
+                    if (plan.changes().stream().anyMatch(c -> c.create() && NpcEdits.text(c.entry(), "type").equals(NpcRoutes.NETWORK)))
+                        link.requireRoadNetwork();
                     writing = true;
+                    for (var page : plan.pages()) {
+                        checkConnection(client, connection);
+                        link.create(page);
+                        pages.put(page.get("id").getAsString(), page.deepCopy());
+                    }
                     for (var change : plan.changes()) {
                         checkConnection(client, connection);
                         link.apply(change);
@@ -149,6 +165,42 @@ public final class NpcClient {
                 pending = finalResult;
                 if (finalMessage != null) show(client, finalMessage);
                 if (completed) done.accept(finalPlan.result());
+                finished.run();
+            });
+        });
+    }
+
+    static void openRouteEditor(class_310 client, class_437 screen, NpcRoutes.Content content, Consumer<String> finished) {
+        var connection = session(client);
+        var target = editor;
+        if (connection == null || target == null || busy) {
+            String message = busy ? "A Typewriter request is already running." : "Connect to Typewriter with F8 first.";
+            show(client, message);
+            finished.accept(message);
+            return;
+        }
+        busy = true;
+        show(client, "Opening Typewriter’s route editor…");
+        CompletableFuture.runAsync(() -> {
+            boolean success = false;
+            String status;
+            try (var link = TypewriterLink.open(target)) {
+                checkConnection(client, connection);
+                link.openRouteEditor(content);
+                success = true;
+                status = content.nodes() ? "Click the route markers in patrol order. Sneak twice to exit, then publish."
+                        : "Use Typewriter’s hotbar to mark roads and exclusions. Recalculate and save before exiting.";
+            } catch (Exception e) {
+                status = "Could not open the route editor. Publish the route setup first. " + TypewriterLink.explain(e);
+            }
+            var message = status;
+            var opened = success;
+            client.execute(() -> {
+                busy = false;
+                if (client.method_1562() != connection) return;
+                if (opened && client.field_1755 == screen) client.method_1507(null);
+                show(client, message);
+                finished.accept(message);
             });
         });
     }
@@ -179,10 +231,16 @@ public final class NpcClient {
         });
     }
 
-    private static void stage(class_310 client, TypewriterLink.Address target, NpcPlan plan) {
+    static void stageNewNpc(class_310 client, NpcPlan plan, Consumer<Boolean> finished) {
+        session(client);
+        stage(client, editor, plan, finished);
+    }
+
+    private static void stage(class_310 client, TypewriterLink.Address target, NpcPlan plan, Consumer<Boolean> finished) {
         var connection = client.method_1562();
         if (connection == null || target == null)
             throw new IllegalArgumentException("Copy the /tw connect link and use /npctools connect while on your server.");
+        if (busy) throw new IllegalArgumentException("A Typewriter request is already running.");
         busy = true;
         var prior = pending;
         show(client, "Staging " + plan.name() + " in Typewriter…");
@@ -190,6 +248,7 @@ public final class NpcClient {
             PublishBatch result = prior;
             String message;
             String phase = "Skin lookup";
+            boolean success = false;
             try {
                 var pages = plan.pages(TypewriterLink.fetchSkin(plan.skin()));
                 phase = "Editor connection";
@@ -227,6 +286,7 @@ public final class NpcClient {
                                 + (result == null ? " You’ll be asked to confirm the combined changes." : "");
                     }
                 }
+                success = true;
             } catch (ImportConflict e) {
                 message = e.getMessage();
             } catch (Exception e) {
@@ -236,16 +296,19 @@ public final class NpcClient {
             }
             var finalResult = result;
             var finalMessage = message;
+            var completed = success;
             client.execute(() -> {
                 busy = false;
                 if (connection != client.method_1562()) {
                     editor = null;
                     preview = null;
                     pending = null;
+                    finished.accept(false);
                     return;
                 }
                 pending = finalResult;
                 show(client, finalMessage);
+                finished.accept(completed);
             });
         });
     }

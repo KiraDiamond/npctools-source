@@ -32,7 +32,8 @@ public final class NpcTools {
     public static boolean use(class_310 client) {
         if (client.field_1724 == null || client.field_1687 == null) return false;
         if (!client.field_1724.method_6047().method_31574(class_1802.field_8184)) return false;
-        NpcEdits.Hit hit = client.field_1724.method_5715() ? npcHit(client) : null;
+        boolean sneaking = client.field_1724.method_5715();
+        NpcEdits.Hit hit = sneaking ? npcHit(client) : null;
         if (hit != null) {
             if (!allowUse()) return true;
             var world = client.field_1687;
@@ -43,9 +44,9 @@ public final class NpcTools {
                     });
             return true;
         }
-        if (selection == null || !(client.field_1765 instanceof class_3965 block)) return false;
+        if (!(client.field_1765 instanceof class_3965 block) || (!sneaking && selection == null)) return false;
         if (!allowUse()) return true;
-        if (selectedWorld != client.field_1687 || !NpcClient.hasEditor(client)) {
+        if (!sneaking && (selectedWorld != client.field_1687 || !NpcClient.hasEditor(client))) {
             clearSelection();
             NpcClient.show(client, "Select the NPC again in this world.");
             return true;
@@ -59,6 +60,10 @@ public final class NpcTools {
         var point = new NpcEdits.Point(pos.method_10263() + 0.5,
                 pos.method_10264() + shape.method_1105(class_2350.class_2351.field_11052),
                 pos.method_10260() + 0.5);
+        if (sneaking) {
+            NpcCreateScreen.open(client, null, point);
+            return true;
+        }
         var npc = selection;
         NpcClient.runTool(client, "Moving " + npc.name(), npc.name(), book -> book.move(npc, point), target -> {
             clearSelection();

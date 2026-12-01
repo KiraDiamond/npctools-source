@@ -26,6 +26,27 @@ record NpcPlan(String id, String name, String color, String skin, String world, 
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("Copy one valid JSON object, optionally in a Markdown code block.");
         }
+        return validate(o, false);
+    }
+
+    static NpcPlan create(String id, String name, String skin, String color, String world, NpcEdits.Point position,
+                          NpcSeat.Facing facing, String pose, String greeting) {
+        var lines = greeting.isBlank() ? arr() : arr(greeting);
+        return validate(obj("id", id, "name", name, "skin", skin, "color", color.isBlank() ? "#FFFFFF" : color,
+                "world", world, "x", position.x(), "y", position.y(), "z", position.z(), "yaw", facing.yaw,
+                "pose", pose, "look", "none", "lines", lines), true);
+    }
+
+    static String defaultWorld(String dimension) {
+        return switch (dimension) {
+            case "minecraft:overworld" -> "world";
+            case "minecraft:the_nether" -> "world_nether";
+            case "minecraft:the_end" -> "world_the_end";
+            default -> dimension;
+        };
+    }
+
+    private static NpcPlan validate(JsonObject o, boolean allowNoLines) {
         if (!FIELDS.containsAll(o.keySet())) throw new IllegalArgumentException("The plan contains unsupported fields.");
         String id = word(o, "id", null, "[a-z][a-z0-9_]{1,31}");
         String name = string(o, "name", null, 48);
@@ -37,7 +58,7 @@ record NpcPlan(String id, String name, String color, String skin, String world, 
         String dialogue = word(o, "dialogue", "random", "random|sequence");
         String disc = word(o, "disc", "", "(?:[a-zA-Z0-9_-]{1,48})?");
         var values = o.get("lines");
-        if (values == null || !values.isJsonArray() || values.getAsJsonArray().isEmpty()
+        if (values == null || !values.isJsonArray() || (!allowNoLines && values.getAsJsonArray().isEmpty())
                 || values.getAsJsonArray().size() > 12)
             throw new IllegalArgumentException("Supply between 1 and 12 dialogue lines.");
         var lines = new ArrayList<String>();
@@ -117,11 +138,11 @@ record NpcPlan(String id, String name, String color, String skin, String world, 
             next = add(sequence, "random_dialogue", "random_trigger", obj("amount", 1,
                     "criteria", arr(), "modifiers", arr(), "triggers", spoken));
         }
-        add(sequence, "right_click", "entity_interact_event", obj("definition", def, "shiftType", "ANY",
+        if (!lines.isEmpty()) add(sequence, "right_click", "entity_interact_event", obj("definition", def, "shiftType", "ANY",
                 "interactionType", "RIGHT_CLICK", "triggers", arr(next)));
         var pages = new ArrayList<JsonObject>();
         if (!facts.isEmpty()) pages.add(page("static", "Facts", facts));
-        pages.add(page("sequence", "Dialogue", sequence));
+        if (!sequence.isEmpty()) pages.add(page("sequence", "Dialogue", sequence));
         pages.add(page("manifest", "NPC", manifest));
         return List.copyOf(pages);
     }
@@ -146,7 +167,7 @@ record NpcPlan(String id, String name, String color, String skin, String world, 
                 .getBytes(StandardCharsets.UTF_8)).toString().replace("-", "").substring(0, 15);
     }
 
-    private static String plain(String s) {
+    static String plain(String s) {
         return s.replace("\\", "\\\\").replace("<", "\\<").replace("%", "％");
     }
 

@@ -52,7 +52,7 @@ def main():
     dependencies = {}
     for library in minecraft['libraries']:
         group, name, _ = library['name'].split(':')[:3]
-        if (group, name) in {('com.google.code.gson', 'gson'), ('com.mojang', 'brigadier'),
+        if (group, name) in {('com.google.code.gson', 'gson'), ('com.mojang', 'brigadier'), ('com.mojang', 'datafixerupper'),
                              ('it.unimi.dsi', 'fastutil'), ('org.lwjgl', 'lwjgl-glfw')}:
             artifact = library['downloads']['artifact']
             if 'natives-' not in artifact['path']:

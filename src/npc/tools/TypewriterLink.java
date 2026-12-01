@@ -164,6 +164,27 @@ final class TypewriterLink implements WebSocket.Listener, AutoCloseable {
     String stagingState() { return stage; }
 
     void create(JsonObject page) throws Exception { requireSuccess(request("createPage", page.toString())); }
+    void requireRoadNetwork() throws Exception {
+        var catalog = request("fetch", "extensions");
+        if (catalog.isJsonArray()) {
+            for (var extension : catalog.getAsJsonArray()) {
+                if (!extension.isJsonObject()) continue;
+                for (var entry : NpcEdits.elements(extension.getAsJsonObject(), "entries")) {
+                    if (entry.isJsonObject() && NpcEdits.text(entry.getAsJsonObject(), "id").equals(NpcRoutes.NETWORK)) return;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Install Typewriter's Road Network extension on the server to use movement.");
+    }
+
+    void openRouteEditor(NpcRoutes.Content content) throws Exception {
+        var entry = content.entry();
+        String mode = content.nodes() ? "com.typewritermc.roadnetwork.SelectRoadNodeCollectionContentMode"
+                : "com.typewritermc.roadnetwork.content.RoadNetworkContentMode";
+        requireSuccess(request("contentModeRequest", NpcPlan.obj("contentMode", mode, "data", NpcPlan.obj(
+                "pageId", entry.page(), "entryId", entry.id(), "fieldPath", content.nodes() ? "nodes" : "artifactId")).toString()));
+    }
+
     void apply(NpcEdits.Change change) throws Exception {
         String event = change.create() ? "createEntry" : "updateCompleteEntry";
         requireSuccess(request(event, NpcPlan.obj("pageId", change.page(), "entry", change.entry()).toString()));
